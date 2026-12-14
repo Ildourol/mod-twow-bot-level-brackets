@@ -160,10 +160,11 @@ bool BotBracketsCommands::HandleCity(ChatHandler* handler, const char* args)
     {
         // 1 token passed: token1 is city name, target is selected player
         cityName = token1;
-        if (handler->GetPlayer() && handler->GetPlayer()->GetSelectionGuid())
-            targetBot = sObjectMgr.GetPlayer(handler->GetPlayer()->GetSelectionGuid());
-        else if (handler->GetPlayer())
-            targetBot = handler->GetPlayer();
+        Player* caller = handler->GetSession() ? handler->GetSession()->GetPlayer() : nullptr;
+        if (caller && caller->GetSelectionGuid())
+            targetBot = sObjectMgr.GetPlayer(caller->GetSelectionGuid());
+        else if (caller)
+            targetBot = caller;
     }
     else
     {
@@ -480,10 +481,11 @@ bool BotBracketsCommands::HandleBoost(ChatHandler* handler, const char* args)
     if (*endPtr == '\0')
     {
         targetLevel = static_cast<uint32_t>(lvlVal);
-        if (handler->GetPlayer() && handler->GetPlayer()->GetSelectionGuid())
-            targetBot = sObjectMgr.GetPlayer(handler->GetPlayer()->GetSelectionGuid());
-        else if (handler->GetPlayer())
-            targetBot = handler->GetPlayer();
+        Player* caller = handler->GetSession() ? handler->GetSession()->GetPlayer() : nullptr;
+        if (caller && caller->GetSelectionGuid())
+            targetBot = sObjectMgr.GetPlayer(caller->GetSelectionGuid());
+        else if (caller)
+            targetBot = caller;
     }
     else
     {

@@ -71,7 +71,7 @@ void ProtectionCache::LoadPersistentGuildTracker(bool force)
     if (!force && !m_ignoreRealPlayerGuilds)
         return;
 
-    QueryResult* result = CharacterDatabase.Query(
+    std::unique_ptr<QueryResult> result = CharacterDatabase.Query(
         "SELECT guild_id FROM bot_level_brackets_guild_tracker WHERE has_real_players = 1");
 
     std::unordered_set<uint32_t> tempSet;
@@ -83,7 +83,6 @@ void ProtectionCache::LoadPersistentGuildTracker(bool force)
             if (fields)
                 tempSet.insert(fields[0].GetUInt32());
         } while (result->NextRow());
-        delete result;
     }
 
     {
@@ -132,11 +131,11 @@ uint32_t ProtectionCache::CleanupGuildTracker()
     LoadPersistentGuildTracker(true);
 
     std::unordered_set<uint32_t> guildsWithHumanAccountMembers;
-    QueryResult* members = CharacterDatabase.Query(
-        "SELECT DISTINCT gm.guildid, c.account "
+    std::unique_ptr<QueryResult> members = CharacterDatabase.Query(
+        "SELECT DISTINCT gm.guild_id, c.account "
         "FROM guild_member gm "
         "INNER JOIN characters c ON c.guid = gm.guid "
-        "INNER JOIN bot_level_brackets_guild_tracker t ON t.guild_id = gm.guildid "
+        "INNER JOIN bot_level_brackets_guild_tracker t ON t.guild_id = gm.guild_id "
         "WHERE t.has_real_players = 1");
     if (members)
     {
@@ -151,7 +150,6 @@ uint32_t ProtectionCache::CleanupGuildTracker()
                     guildsWithHumanAccountMembers.insert(guildId);
             }
         } while (members->NextRow());
-        delete members;
     }
 
     std::vector<uint32_t> guildsToRemove;
@@ -198,7 +196,7 @@ void ProtectionCache::RefreshFromDatabase()
     m_lastRefreshTime = static_cast<uint32_t>(time(nullptr));
 
     // 1. Refresh friends list: characters friended by non-bot players
-    QueryResult* result = CharacterDatabase.Query(
+    std::unique_ptr<QueryResult> result = CharacterDatabase.Query(
         "SELECT cs.friend, c.account "
         "FROM character_social cs "
         "INNER JOIN characters c ON c.guid = cs.guid "
@@ -217,7 +215,6 @@ void ProtectionCache::RefreshFromDatabase()
                     newFriends.insert(friendGuid);
             }
         } while (result->NextRow());
-        delete result;
         m_friends = std::move(newFriends);
     }
 }
@@ -270,7 +267,7 @@ bool ProtectionCache::IsBotProtected(Player* bot) const
 #if !defined(TEST_DOUBLES_MODE)
     if (m_ignoreArenaTeams)
     {
-        if (bot->InArena() || bot->InBattleGroundQueue())
+        if (bot->InBattleGround() || bot->InBattleGroundQueue())
             return true;
     }
 #endif
