@@ -270,3 +270,7 @@ powershell -ExecutionPolicy Bypass -File tools/verify_core_immutability.ps1
 ## 📄 License
 
 This module is released under the **GNU General Public License v2 (GPLv2)**, matching the licensing of the Turtle WoW custom vMaNGOS core ecosystem.
+
+## Database Setup (VMaNGOS)
+
+`Database.AutoUpdate.Enabled = 1` in `mangosd.conf` does **not** auto-import this module's SQL files. Import `data/sql/character/*.sql` into your `characters` database manually before starting `mangosd`.
