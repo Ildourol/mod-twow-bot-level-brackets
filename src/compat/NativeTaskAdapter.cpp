@@ -12,6 +12,16 @@
 #include "Maps/GridMap.h"
 #include "Movement/MovementPacketSender.h"
 #include "Movement/MotionMaster.h"
+#ifndef TORTOISEBOTS_VMANGOS_HOST
+#define TORTOISEBOTS_VMANGOS_HOST 1
+#endif
+#ifndef MANGOSBOT_ZERO
+#define MANGOSBOT_ZERO 1
+#endif
+#ifndef CMANGOS
+#define CMANGOS 1
+#endif
+#include "ai/botpch.h"
 #include "runtime/BotActivityLease.h"
 #include "runtime/BotManager.h"
 #include "runtime/PlayerbotAIStorage.h"
@@ -43,6 +53,9 @@
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #endif
+
+#include "Util.h"
+#include "Utilities/Random.h"
 
 #include <unordered_map>
 #include <mutex>
@@ -778,7 +791,7 @@ void NativeTaskAdapter::Update(uint32_t diff)
             {
                 ArrivalFloorEntry& entry = pair.second;
                 Player* bot = sObjectAccessor.FindPlayer(entry.botGuid);
-                if (!bot || !bot->IsInWorld() || !bot->IsAlive() || (bot->GetSession() && bot->GetSession()->isLogingOut()))
+                if (!bot || !bot->IsInWorld() || !bot->IsAlive() || (bot->GetSession() && bot->GetSession()->IsLogingOut()))
                 {
                     expiredOrMoved.push_back(pair.first);
                     continue;
@@ -1267,7 +1280,7 @@ static const std::vector<TeleportZoneDestination> s_HordeBracketZones[7] =
 
 bool NativeTaskAdapter::ReconcileBotEquipmentAndState(Player* bot, uint8_t oldLevel, uint8_t newLevel)
 {
-    if (!bot || !bot->IsInWorld() || !bot->GetSession() || bot->GetSession()->isLogingOut())
+    if (!bot || !bot->IsInWorld() || !bot->GetSession() || bot->GetSession()->IsLogingOut())
         return false;
 
 #if defined(HAVE_TORTOISEBOTS)
@@ -1849,7 +1862,7 @@ bool NativeTaskAdapter::ReconcileBotEquipmentAndState(Player* bot, uint8_t oldLe
 
 bool NativeTaskAdapter::AdjustBotLevel(Player* bot, uint8_t newLevel)
 {
-    if (!bot || !bot->IsInWorld() || !bot->GetSession() || bot->GetSession()->isLogingOut())
+    if (!bot || !bot->IsInWorld() || !bot->GetSession() || bot->GetSession()->IsLogingOut())
         return false;
 
     // Check if bot is alive and in safe state
@@ -2316,7 +2329,7 @@ bool NativeTaskAdapter::IsBotSafeForDispersal(Player* bot)
     if (!IsFreeBot(bot))
         return false;
 
-    if (bot->GetSession() && bot->GetSession()->isLogingOut())
+    if (bot->GetSession() && bot->GetSession()->IsLogingOut())
         return false;
 
     return true;

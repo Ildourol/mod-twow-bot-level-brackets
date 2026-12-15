@@ -12,6 +12,8 @@
 #include "Chat/Chat.h"
 #include "Log.h"
 #include "Util.h"
+#include "Utilities/Random.h"
+#include "Maps/Map.h"
 #elif defined(HAVE_LEGACY_PLAYERBOTS)
 #include "Common.h"
 #include "Player.h"
@@ -19,6 +21,8 @@
 #include "Chat.h"
 #include "Log.h"
 #include "Util.h"
+#include "Utilities/Random.h"
+#include "Maps/Map.h"
 #else
 #include "Common.h"
 #include "Objects/Player.h"
@@ -26,6 +30,8 @@
 #include "Chat/Chat.h"
 #include "Log.h"
 #include "Util.h"
+#include "Utilities/Random.h"
+#include "Maps/Map.h"
 #endif
 
 #include <ctime>
@@ -470,7 +476,7 @@ void LevelDistributionManager::ProcessPendingResets()
             }
 
             Player* bot = sObjectAccessor.FindPlayer(ObjectGuid(HIGHGUID_PLAYER, it->first));
-            if (!bot || !bot->IsInWorld() || !bot->GetSession() || bot->GetSession()->isLogingOut())
+            if (!bot || !bot->IsInWorld() || !bot->GetSession() || bot->GetSession()->IsLogingOut())
             {
                 it = m_pendingResets.erase(it);
                 continue;

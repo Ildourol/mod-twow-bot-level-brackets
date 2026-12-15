@@ -33,6 +33,8 @@
 #include "ObjectAccessor.h"
 #endif
 
+#include "ObjectMgr.h"
+
 #include <cstring>
 #include <sstream>
 #include <vector>
