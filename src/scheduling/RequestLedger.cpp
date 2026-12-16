@@ -254,11 +254,41 @@ void RequestLedger::Update(uint32_t now, uint32_t dispatchTimeoutSeconds)
     for (auto& kv : m_entries)
     {
         if ((kv.second.state == RequestState::Proposed || kv.second.state == RequestState::Submitted) &&
+            now > kv.second.submittedAt &&
             (now - kv.second.submittedAt) > dispatchTimeoutSeconds)
         {
             kv.second.state = RequestState::Expired;
             kv.second.terminalReason = "DispatchTimeout";
+            kv.second.lastObservedAt = now;
             m_activeBotToReqId.erase(kv.second.guidLow);
+        }
+    }
+
+    // Periodically prune terminal (released/rejected/expired) entries past the retention window
+    constexpr uint32_t kTerminalRetentionSeconds = 300;
+    constexpr uint32_t kPruneIntervalSeconds = 60;
+    static uint32_t s_lastPruneAt = 0;
+    if (now >= s_lastPruneAt + kPruneIntervalSeconds || now < s_lastPruneAt)
+    {
+        s_lastPruneAt = now;
+        for (auto it = m_entries.begin(); it != m_entries.end(); )
+        {
+            const RequestState st = it->second.state;
+            const bool isTerminal = (st == RequestState::Released ||
+                                     st == RequestState::Rejected ||
+                                     st == RequestState::Expired);
+            if (isTerminal &&
+                now > it->second.lastObservedAt &&
+                (now - it->second.lastObservedAt) >= kTerminalRetentionSeconds)
+            {
+                auto activeIt = m_activeBotToReqId.find(it->second.guidLow);
+                if (activeIt == m_activeBotToReqId.end() || activeIt->second != it->first)
+                {
+                    it = m_entries.erase(it);
+                    continue;
+                }
+            }
+            ++it;
         }
     }
 
