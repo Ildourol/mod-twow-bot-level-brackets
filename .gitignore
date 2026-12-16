@@ -1,0 +1,20 @@
+# Workspace, agent, testing, and internal verification files (Local Only - Never Push to GitHub)
+AGENTS.md
+.agents/
+tests/
+t/
+test_*
+.github/
+
+# Build artifacts and editor directories
+build/
+bin/
+*.obj
+*.lib
+*.dll
+*.exe
+*.pdb
+*.log
+.vs/
+.vscode/
+*.user
