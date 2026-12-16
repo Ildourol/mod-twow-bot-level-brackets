@@ -166,7 +166,7 @@ void Coordinator::ProcessCityDemands(const CensusSnapshot& snap, uint32_t now, u
         for (const auto& kv : playerMap)
         {
             Player* p = kv.second;
-            if (!p || !p->IsInWorld() || !p->IsAlive())
+            if (!NativeTaskAdapter::IsInWorldAndReady(p))
                 continue;
 
             if (p->GetTeamId() != teamId)
