@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include <mutex>
 #include <atomic>
@@ -55,6 +56,12 @@ private:
     void ProcessStartingZoneDisperse();
     void ProcessWrongMapDisperse();
 
+    // Coexistence with mod-twow-bot-xp-lock: cache active locks from the optional
+    // character.bot_xp_locks table and skip locked bots during level changes.
+    void EnsureXpLockCacheFresh();
+    void RefreshXpLockCache();
+    bool IsBotXpLocked(uint32_t guidLow) const;
+
     uint32_t m_distributionTimer = 0;
     uint32_t m_flaggedTimer = 0;
     uint32_t m_starterZoneTimer = 0;
@@ -63,6 +70,11 @@ private:
 
     mutable std::mutex m_queueMutex;
     std::unordered_map<uint32_t, PendingResetEntry> m_pendingResets;
+
+    mutable std::mutex m_xpLockMutex;
+    std::unordered_set<uint32_t> m_xpLockedGuids;
+    uint32_t m_xpLockNextRefreshAt = 0;
+    bool m_xpLockTableAvailable = true;
 
     std::atomic<uint64_t> m_statsBotsAdjusted{0};
     std::atomic<uint64_t> m_statsBotsTeleported{0};

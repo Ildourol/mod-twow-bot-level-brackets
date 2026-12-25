@@ -4,6 +4,8 @@
 #include "../world/Census.h"
 #include "../social/ProtectionCache.h"
 #include "../scheduling/RequestLedger.h"
+#include "Database/DatabaseEnv.h"
+#include "Database/QueryResult.h"
 
 #ifdef HAVE_TORTOISEBOTS
 #include "Common.h"
@@ -80,6 +82,86 @@ LevelDistributionManager& LevelDistributionManager::Instance()
 {
     static LevelDistributionManager instance;
     return instance;
+}
+
+void LevelDistributionManager::EnsureXpLockCacheFresh()
+{
+    uint32_t const now = static_cast<uint32_t>(time(nullptr));
+    {
+        std::lock_guard<std::mutex> lock(m_xpLockMutex);
+        if (m_xpLockNextRefreshAt != 0 && now < m_xpLockNextRefreshAt)
+            return;
+    }
+    RefreshXpLockCache();
+}
+
+void LevelDistributionManager::RefreshXpLockCache()
+{
+    uint32_t const now = static_cast<uint32_t>(time(nullptr));
+
+    // Probe table existence first so an absent optional table does not emit
+    // repeated SQL errors from the actual lock query.
+    std::unique_ptr<QueryResult> tableCheck = CharacterDatabase.Query("SHOW TABLES LIKE 'bot_xp_locks'");
+    if (!tableCheck)
+    {
+        // Transient database failure: keep the previous cache and back off.
+        std::lock_guard<std::mutex> lock(m_xpLockMutex);
+        m_xpLockNextRefreshAt = now + 60;
+        return;
+    }
+
+    bool available = false;
+    std::unordered_set<uint32_t> lockedGuids;
+
+    if (tableCheck->GetRowCount() > 0)
+    {
+        std::unique_ptr<QueryResult> rows = CharacterDatabase.Query(
+            "SELECT `guid` FROM `bot_xp_locks` WHERE `locked` = 1 OR `xp_rate` <= 0");
+        if (!rows)
+        {
+            std::lock_guard<std::mutex> lock(m_xpLockMutex);
+            m_xpLockNextRefreshAt = now + 60;
+            return;
+        }
+
+        do
+        {
+            Field* fields = rows->Fetch();
+            if (fields)
+                lockedGuids.insert(fields[0].GetUInt32());
+        } while (rows->NextRow());
+
+        available = true;
+    }
+
+    bool logMissing = false;
+    bool logLoaded = false;
+    size_t loadedCount = 0;
+    {
+        std::lock_guard<std::mutex> lock(m_xpLockMutex);
+        bool const wasAvailable = m_xpLockTableAvailable;
+        size_t const previousCount = m_xpLockedGuids.size();
+
+        m_xpLockedGuids.swap(lockedGuids);
+        m_xpLockTableAvailable = available;
+        m_xpLockNextRefreshAt = now + (available ? 60 : 300);
+
+        logMissing = !available && wasAvailable;
+        logLoaded = available && (!wasAvailable || previousCount != m_xpLockedGuids.size());
+        loadedCount = m_xpLockedGuids.size();
+    }
+
+    if (logMissing)
+        sLog.outDetail("[BotLevelBrackets] Optional bot_xp_locks table not found; XP-lock guard will retry in 300s.");
+    else if (logLoaded)
+        sLog.outDetail("[BotLevelBrackets] Cached %u active bot XP lock(s) from bot_xp_locks.",
+            static_cast<uint32_t>(loadedCount));
+}
+
+bool LevelDistributionManager::IsBotXpLocked(uint32_t guidLow) const
+{
+    std::lock_guard<std::mutex> lock(m_xpLockMutex);
+    return m_xpLockedGuids.find(guidLow) != m_xpLockedGuids.end();
 }
 
 void LevelDistributionManager::Update(uint32_t diff)
@@ -165,6 +247,10 @@ bool LevelDistributionManager::EnqueueReset(Player* bot, uint8_t targetRange, ui
     uint32_t guidLow = bot->GetObjectGuid().GetCounter();
     const auto& policy = PopulationPolicy::Instance();
 
+    EnsureXpLockCacheFresh();
+    if (IsBotXpLocked(guidLow))
+        return false;
+
     std::lock_guard<std::mutex> lock(m_queueMutex);
 
     uint32_t maxQueue = policy.GetMaxPendingQueueSize();
@@ -198,6 +284,10 @@ bool LevelDistributionManager::BoostBotDirect(Player* bot, uint8_t targetLevel)
         return false;
 
     uint32_t guidLow = bot->GetObjectGuid().GetCounter();
+
+    EnsureXpLockCacheFresh();
+    if (IsBotXpLocked(guidLow))
+        return false;
 
     // Remove from pending queue if present
     {
@@ -266,6 +356,7 @@ void LevelDistributionManager::RunDistributionPass(ChatHandler* handler)
     }
 
     m_statsCyclesRun.fetch_add(1, std::memory_order_relaxed);
+    EnsureXpLockCacheFresh();
     const auto& policy = PopulationPolicy::Instance();
     CensusSnapshot snap = Census::Instance().TakeSnapshot();
 
@@ -333,6 +424,10 @@ void LevelDistributionManager::RunDistributionPass(ChatHandler* handler)
                 continue;
 
             uint32_t guidLow = p->GetObjectGuid().GetCounter();
+
+            // XP Lock coexistence: never redistribute bots frozen by mod-twow-bot-xp-lock
+            if (IsBotXpLocked(guidLow))
+                continue;
 
             // City Mover coexistence: do NOT interrupt bots visiting cities unless under-leveled (< City.MinLevel)
             if (NativeTaskAdapter::HasActiveCityVisit(p->GetObjectGuid()))
@@ -462,6 +557,12 @@ void LevelDistributionManager::ProcessPendingResets()
         std::lock_guard<std::mutex> lock(m_queueMutex);
         if (m_pendingResets.empty())
             return;
+    }
+
+    EnsureXpLockCacheFresh();
+
+    {
+        std::lock_guard<std::mutex> lock(m_queueMutex);
 
         // Scale limit up to 25 bots per tick when queue is deep to prevent hour-long backlogs
         if (m_pendingResets.size() > 20 && limit > 0 && limit < 25)
@@ -470,6 +571,12 @@ void LevelDistributionManager::ProcessPendingResets()
         for (auto it = m_pendingResets.begin(); it != m_pendingResets.end();)
         {
             if (ttl > 0 && now >= it->second.enqueuedAt && (now - it->second.enqueuedAt) > ttl)
+            {
+                it = m_pendingResets.erase(it);
+                continue;
+            }
+
+            if (IsBotXpLocked(it->first))
             {
                 it = m_pendingResets.erase(it);
                 continue;
@@ -511,6 +618,13 @@ void LevelDistributionManager::ProcessPendingResets()
     std::vector<uint32_t> processed;
     for (const auto& entry : candidates)
     {
+        if (IsBotXpLocked(entry.guidLow))
+        {
+            processed.push_back(entry.guidLow);
+            m_statsBotsSkipped.fetch_add(1, std::memory_order_relaxed);
+            continue;
+        }
+
         Player* bot = sObjectAccessor.FindPlayer(ObjectGuid(HIGHGUID_PLAYER, entry.guidLow));
         if (!bot || !bot->IsInWorld() || !bot->IsAlive())
             continue;
