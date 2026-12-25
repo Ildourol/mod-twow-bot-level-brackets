@@ -7,7 +7,7 @@
 [![Bot Engine](https://img.shields.io/badge/Bot%20Engine-TortoiseBots%20%7C%20PlayerBots-brightgreen.svg)](https://github.com/Sagiroth/TortoiseBots)
 [![Architecture](https://img.shields.io/badge/Architecture-Native--Task%20Orchestrator-purple.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey.svg)]()
-[![License](https://img.shields.io/badge/License-GPL%20v2-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-GPL--2.0--or--later-blue.svg)](LICENSE)
 
 An intelligent, non-intrusive population orchestrator engineered for **Turtle WoW custom vMaNGOS (`tortoise-wow`)** and the **`TortoiseBots`** companion AI engine.
 
@@ -269,7 +269,7 @@ powershell -ExecutionPolicy Bypass -File tools/verify_core_immutability.ps1
 
 ## 📄 License
 
-This module is released under the **GNU General Public License v2 (GPLv2)**, matching the licensing of the Turtle WoW custom vMaNGOS core ecosystem.
+This module is released under the **GNU General Public License v2 or later (`GPL-2.0-or-later`)**, matching the licensing of the Turtle WoW custom vMaNGOS core ecosystem. See [LICENSE](LICENSE) for the full text.
 
 ## Database Setup (VMaNGOS)
 
